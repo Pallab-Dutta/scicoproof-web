@@ -78,8 +78,7 @@
             <button class="esi__emailbtn" type="submit">Continue with email</button>
             <p class="esi__msg" role="status"></p>
             <p class="esi__fine">With email there's no password: we send you a sign-in link and a code. Already
-               use Google with Benjamin? Use that same address to keep your plan and history.
-               Temporary or disposable email addresses aren't accepted.</p>
+               use Google with Benjamin? Use that same address to keep your plan and history.</p>
             <p class="esi__fine">By continuing you agree to the <a href="terms.html">Terms</a> and
                <a href="privacy.html">Privacy Policy</a>.</p>
           </form>
@@ -146,7 +145,8 @@
     return "Something went wrong. Please try again, or write to contact@scicoagent.com.";
   }
 
-  // Ask the backend whether the address is a throwaway inbox (it refuses those for proofreading).
+  // Ask the backend whether this address is refused (a throwaway inbox while the owner has them on
+  // BLOCK; /disposable on Telegram).
   // Any problem (slow, offline) -> carry on: the backend still checks on use.
   async function isDisposable(addr) {
     const base = ((window.SCICOPROOF_CONFIG || {}).API_BASE || "").replace(/\/$/, "");
