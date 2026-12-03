@@ -78,7 +78,8 @@
             <button class="esi__emailbtn" type="submit">Continue with email</button>
             <p class="esi__msg" role="status"></p>
             <p class="esi__fine">With email there's no password: we send you a sign-in link and a code. Already
-               use Google with Benjamin? Use that same address to keep your plan and history.</p>
+               use Google with Benjamin? Use that same address to keep your plan and history.
+               Temporary or disposable email addresses aren't accepted.</p>
             <p class="esi__fine">By continuing you agree to the <a href="terms.html">Terms</a> and
                <a href="privacy.html">Privacy Policy</a>.</p>
           </form>
@@ -145,6 +146,23 @@
     return "Something went wrong. Please try again, or write to contact@scicoagent.com.";
   }
 
+  // Ask the backend whether the address is a throwaway inbox (it refuses those for proofreading).
+  // Any problem (slow, offline) -> carry on: the backend still checks on use.
+  async function isDisposable(addr) {
+    const base = ((window.SCICOPROOF_CONFIG || {}).API_BASE || "").replace(/\/$/, "");
+    if (!base) return false;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 3000);
+      const r = await fetch(base + "/client/email-check", {
+        method: "POST", headers: { "Content-Type": "text/plain" },   // simple request: no CORS preflight
+        body: JSON.stringify({ email: addr }), signal: ctl.signal });
+      clearTimeout(t);
+      const d = await r.json();
+      return !!(d && d.disposable);
+    } catch (_) { return false; }
+  }
+
   async function send(fEmail, fCode, resend) {
     const input = fEmail.querySelector("input");
     if (!resend) email = input.value.trim().toLowerCase();
@@ -153,6 +171,12 @@
     const form = resend ? fCode : fEmail;
     busy(form, true);
     msg(form, resend ? "Sending a new link…" : "Sending…");
+    if (!resend && await isDisposable(email)) {
+      msg(fEmail, "Temporary or disposable email addresses can't be used with Benjamin. Please use your " +
+                  "institutional or personal email, or continue with Google.", "err");
+      busy(form, false);
+      return;
+    }
     try {
       await Auth.signInWithEmail(email);
       dlg.querySelector(".esi__to").textContent = email;
