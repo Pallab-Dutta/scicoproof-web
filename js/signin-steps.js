@@ -19,6 +19,50 @@
     store("benjamin_vid", vid);
   }
 
+  // Owner self-exclusion: /exclude on Telegram hands out app.html?exclude=<token>. Opening it here
+  // registers this browser so the server stops counting it; we also flag it locally to stop at once.
+  try {
+    var xtok = new URLSearchParams(location.search).get("exclude");
+    if (xtok && BASE) {
+      store("benjamin_excluded", "1");
+      fetch(BASE + "/client/exclude", {
+        method: "POST", headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ vid: vid, token: xtok }),
+      }).catch(function () {});
+    }
+  } catch (e) {}
+
+  // First-touch traffic source (referrer / UTM), kept for this browser. No full URLs are stored.
+  function deriveSource() {
+    try {
+      var qs = new URLSearchParams(location.search);
+      var utm = (qs.get("utm_source") || "").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
+      if (utm) return "utm:" + utm;
+      var ref = document.referrer || "";
+      if (!ref) return "direct";
+      var h;
+      try { h = new URL(ref).hostname.replace(/^www\./, "").toLowerCase(); } catch (e) { return "referral:other"; }
+      var self = (location.hostname || "").replace(/^www\./, "").toLowerCase();
+      if (!h || h === self || h.indexOf("scicoagent.com") >= 0) return "direct";
+      var rules = [
+        [/chatgpt\.|openai\./, "ai:chatgpt"], [/perplexity\./, "ai:perplexity"],
+        [/gemini\.google|bard\.google/, "ai:gemini"], [/claude\.ai|anthropic\./, "ai:claude"],
+        [/copilot\./, "ai:copilot"],
+        [/bsky\.|bluesky/, "social:bluesky"], [/(^|\.)x\.com$|twitter\.|^t\.co$/, "social:x"],
+        [/linkedin\.|lnkd\.in/, "social:linkedin"], [/facebook\.|^fb\./, "social:facebook"],
+        [/reddit\./, "social:reddit"], [/youtube\.|youtu\.be/, "social:youtube"],
+        [/(^|\.)t\.me$|telegram\./, "social:telegram"], [/mastodon|fosstodon|hachyderm/, "social:mastodon"],
+        [/(^|\.)google\./, "search:google"], [/(^|\.)bing\./, "search:bing"], [/duckduckgo\./, "search:duckduckgo"],
+        [/ecosia\./, "search:ecosia"], [/(^|\.)yahoo\./, "search:yahoo"], [/yandex\./, "search:yandex"],
+        [/baidu\./, "search:baidu"], [/ask\.com/, "search:ask"], [/startpage\./, "search:startpage"],
+      ];
+      for (var i = 0; i < rules.length; i++) { if (rules[i][0].test(h)) return rules[i][1]; }
+      return "referral:" + h.replace(/[^a-z0-9._-]/g, "").slice(0, 32);
+    } catch (e) { return "other"; }
+  }
+  var src = load("benjamin_src");
+  if (!src) { src = deriveSource(); store("benjamin_src", src); }
+
   function signedInHere() {                     // a Supabase session is saved in this browser
     try {
       for (var i = 0; i < localStorage.length; i++) {
@@ -41,8 +85,8 @@
 
   function step(name, detail, extra) {
     try {
-      if (!BASE) return;
-      var body = { step: name, vid: vid, detail: detail || "", outreach: fromOutreach() };
+      if (!BASE || load("benjamin_excluded")) return;
+      var body = { step: name, vid: vid, detail: detail || "", outreach: fromOutreach(), src: src };
       if (extra && extra.new_user) body.new_user = true;
       fetch(BASE + "/client/signin-step", {
         method: "POST", headers: { "Content-Type": "text/plain" },   // simple request: no CORS preflight
